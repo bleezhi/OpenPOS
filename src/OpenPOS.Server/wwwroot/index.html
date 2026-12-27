@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenPOS Server Administration</title>
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="brand-mark">O</span><span>OpenPOS <small>SERVER ADMINISTRATION</small></span></div>
+    <div class="top-meta"><span class="server-light"></span> SERVER CONSOLE <span class="separator">|</span> <span id="clock">--:--:--</span></div>
+  </header>
+  <div class="menubar"><span>File</span><span>View</span><span>Tools</span><span>Window</span><span>Help</span></div>
+  <div class="toolbar">
+    <button class="tool active" data-page="overview">◫ Overview</button>
+    <button class="tool" data-page="registers">▣ Registers</button>
+    <button class="tool" data-page="database">▤ Database</button>
+    <button class="tool" data-page="services">⚙ Services</button>
+    <button class="tool" data-page="logs">▧ Event Log</button>
+    <span class="toolbar-spacer"></span><span class="build-label">OpenPOS Server 0.1.0 · LOCAL CONSOLE</span>
+  </div>
+  <div class="shell">
+    <aside class="nav">
+      <div class="nav-heading">MANAGEMENT CONSOLE</div>
+      <button class="nav-item selected" data-page="overview"><span>▦</span> Server Overview</button>
+      <div class="nav-group">STORE OPERATIONS</div>
+      <button class="nav-item" data-page="registers"><span>▣</span> Register Lanes</button>
+      <button class="nav-item" data-page="cashiers"><span>♙</span> Cashiers &amp; Sessions</button>
+      <button class="nav-item" data-page="transactions"><span>▤</span> Transactions</button>
+      <div class="nav-group">INFRASTRUCTURE</div>
+      <button class="nav-item" data-page="services"><span>⚙</span> Server Services</button>
+      <button class="nav-item" data-page="database"><span>▥</span> Database</button>
+      <button class="nav-item" data-page="sync"><span>⇄</span> Synchronization</button>
+      <button class="nav-item" data-page="logs"><span>▧</span> Event Log</button>
+      <div class="nav-group">CONFIGURATION</div>
+      <button class="nav-item" data-page="settings"><span>⚒</span> Server Settings</button>
+      <div class="nav-footer"><span class="green-dot"></span> Console ready<br><small>Build 0.1.0 · Development</small></div>
+    </aside>
+    <main class="workspace">
+      <div class="crumb">OpenPOS Server <span>›</span> <b id="crumb-page">Server Overview</b></div>
+      <div class="page-title"><div><h1 id="page-title">Server Overview</h1><p id="page-desc">Monitor the central point-of-sale server and connected store systems.</p></div><div class="title-actions"><button class="button" id="refresh">↻ Refresh</button><button class="button primary" id="help">Help</button></div></div>
+      <section id="page-content"></section>
+      <footer class="statusbar"><span><i class="green-dot"></i> Ready</span><span>Connection: Local</span><span>Environment: Development</span><span class="status-right">OpenPOS Administration Console</span></footer>
+    </main>
+  </div>
+  <script src="/admin.js"></script>
+</body>
+</html>
