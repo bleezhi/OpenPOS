@@ -1,0 +1,24 @@
+# .NET
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# IDE
+.idea/
+.vscode/
+
+# Local databases and secrets
+*.db
+*.db-shm
+*.db-wal
+appsettings.Development.json
+.env
+.env.*
+
+# Build output
+artifacts/
+publish/
