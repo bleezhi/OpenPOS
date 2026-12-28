@@ -24,6 +24,17 @@ else
     serverConfiguration = await new ServerSetupWizard(configurationStore).RunAsync();
 }
 
+if (string.IsNullOrWhiteSpace(serverConfiguration.DatabaseConnectionString))
+    throw new InvalidOperationException("The saved OpenPOS database connection is empty.");
+
+if (!Uri.TryCreate(serverConfiguration.ListenUrl, UriKind.Absolute, out var listenUri) ||
+    listenUri.Scheme != Uri.UriSchemeHttp ||
+    !Uri.IsLoopback(listenUri))
+{
+    throw new InvalidOperationException(
+        "OpenPOS Server currently permits loopback HTTP only. LAN binding will be enabled after authentication and HTTPS are implemented.");
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.WebHost.UseUrls(serverConfiguration.ListenUrl);
