@@ -43,7 +43,7 @@ jobs:
       - name: Install Android workload
         run: dotnet workload install android
       - name: Publish self-checkout APK
-        run: dotnet publish src/OpenPOS.SelfCheckout/OpenPOS.SelfCheckout.csproj -f net10.0-android -c Release -p:AndroidPackageFormat=apk -p:TargetFrameworks=net10.0-android -o artifacts/selfcheckout-android
+        run: dotnet publish src/OpenPOS.SelfCheckout/OpenPOS.SelfCheckout.csproj -f net10.0-android -c Release -p:AndroidPackageFormat=apk -p:TargetFrameworks=net10.0-android -p:UseAppHost=false -r android-arm64 -o artifacts/selfcheckout-android
       - uses: actions/upload-artifact@v4
         with:
           name: OpenPOS-SelfCheckout-Android-APK
