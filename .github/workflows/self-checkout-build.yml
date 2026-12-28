@@ -23,7 +23,7 @@ jobs:
       - name: Publish server executable
         run: dotnet publish src/OpenPOS.Server/OpenPOS.Server.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/server-win-x64
       - name: Publish self-checkout executable
-        run: dotnet publish src/OpenPOS.SelfCheckout/OpenPOS.SelfCheckout.csproj -f net10.0 -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/selfcheckout-win-x64
+        run: dotnet publish src/OpenPOS.SelfCheckout/OpenPOS.SelfCheckout.csproj -f net10.0 -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:TargetFrameworks=net10.0 -o artifacts/selfcheckout-win-x64
       - uses: actions/upload-artifact@v4
         with:
           name: OpenPOS-Windows-x64
@@ -43,7 +43,7 @@ jobs:
       - name: Install Android workload
         run: dotnet workload install android
       - name: Publish self-checkout APK
-        run: dotnet publish src/OpenPOS.SelfCheckout/OpenPOS.SelfCheckout.csproj -f net10.0-android -c Release -p:AndroidPackageFormat=apk -o artifacts/selfcheckout-android
+        run: dotnet publish src/OpenPOS.SelfCheckout/OpenPOS.SelfCheckout.csproj -f net10.0-android -c Release -p:AndroidPackageFormat=apk -p:TargetFrameworks=net10.0-android -o artifacts/selfcheckout-android
       - uses: actions/upload-artifact@v4
         with:
           name: OpenPOS-SelfCheckout-Android-APK
