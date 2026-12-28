@@ -4,27 +4,34 @@ using OpenPOS.Server.Data;
 using OpenPOS.Server.Endpoints;
 
 var configurationStore = new ServerConfigurationStore();
-ServerConfiguration? savedConfiguration = configurationStore.Exists
-    ? configurationStore.Load()
-    : null;
+ServerConfiguration serverConfiguration;
+
+if (configurationStore.Exists)
+{
+    serverConfiguration = configurationStore.Load();
+}
+else if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENPOS_DATABASE")))
+{
+    serverConfiguration = new ServerConfiguration
+    {
+        DatabaseConnectionString = Environment.GetEnvironmentVariable("OPENPOS_DATABASE")!,
+        ListenUrl = Environment.GetEnvironmentVariable("OPENPOS_URL") ?? "http://127.0.0.1:8765"
+    };
+    configurationStore.Save(serverConfiguration);
+}
+else
+{
+    serverConfiguration = await new ServerSetupWizard(configurationStore).RunAsync();
+}
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.WebHost.UseUrls(
-    savedConfiguration?.ListenUrl ??
-    builder.Configuration["Urls"] ??
-    "http://127.0.0.1:8765");
+builder.WebHost.UseUrls(serverConfiguration.ListenUrl);
 
 builder.Services.AddProblemDetails();
 builder.Services.AddDbContext<OpenPosDbContext>(options =>
 {
-    var connectionString =
-        savedConfiguration?.DatabaseConnectionString ??
-        builder.Configuration.GetConnectionString("OpenPOS") ??
-        Environment.GetEnvironmentVariable("OPENPOS_DATABASE") ??
-        "Host=localhost;Port=5432;Database=openpos;Username=openpos";
-
-    options.UseNpgsql(connectionString, npgsql =>
+    options.UseNpgsql(serverConfiguration.DatabaseConnectionString, npgsql =>
         npgsql.MigrationsAssembly(typeof(OpenPosDbContext).Assembly.FullName));
 });
 
@@ -66,6 +73,11 @@ app.MapGet("/api/v1", () => Results.Ok(new
 app.MapProductEndpoints();
 app.MapCategoryEndpoints();
 
-app.Run();
+await app.StartAsync();
+Console.WriteLine();
+Console.WriteLine("OPENPOS SERVER IS RUNNING");
+Console.WriteLine($"Web console: {serverConfiguration.ListenUrl}");
+Console.WriteLine("Press Ctrl+C to stop the server.");
+await app.WaitForShutdownAsync();
 
 public partial class Program { }
