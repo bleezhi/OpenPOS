@@ -40,14 +40,20 @@ public sealed class ServerConfigurationStore
         RestrictDirectoryPermissions();
 
         var plaintext = JsonSerializer.SerializeToUtf8Bytes(configuration);
-        var protectedPayload = Protect(plaintext);
         var temporaryPath = _configurationPath + ".tmp";
-
         try
         {
-            WritePrivateFile(temporaryPath, protectedPayload);
-            File.Move(temporaryPath, _configurationPath, overwrite: true);
-            RestrictFilePermissions(_configurationPath);
+            var protectedPayload = Protect(plaintext);
+            try
+            {
+                WritePrivateFile(temporaryPath, protectedPayload);
+                File.Move(temporaryPath, _configurationPath, overwrite: true);
+                RestrictFilePermissions(_configurationPath);
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(protectedPayload);
+            }
         }
         finally
         {
@@ -76,6 +82,7 @@ public sealed class ServerConfigurationStore
         finally
         {
             CryptographicOperations.ZeroMemory(plaintext);
+            CryptographicOperations.ZeroMemory(protectedPayload);
         }
     }
 
@@ -98,24 +105,30 @@ public sealed class ServerConfigurationStore
             var nonce = RandomNumberGenerator.GetBytes(NonceSize);
             var ciphertext = new byte[plaintext.Length];
             var tag = new byte[TagSize];
-            using (var aes = new AesGcm(key, TagSize))
-                aes.Encrypt(nonce, plaintext, ciphertext, tag, Magic);
+            try
+            {
+                using (var aes = new AesGcm(key, TagSize))
+                    aes.Encrypt(nonce, plaintext, ciphertext, tag, Magic);
 
-            protectedPayload = new byte[Magic.Length + 1 + NonceSize + TagSize + ciphertext.Length];
-            var offset = 0;
-            Magic.CopyTo(protectedPayload, offset);
-            offset += Magic.Length;
-            protectedPayload[offset++] = AesGcmMode;
-            nonce.CopyTo(protectedPayload, offset);
-            offset += NonceSize;
-            tag.CopyTo(protectedPayload, offset);
-            offset += TagSize;
-            ciphertext.CopyTo(protectedPayload, offset);
-            CryptographicOperations.ZeroMemory(key);
-            CryptographicOperations.ZeroMemory(ciphertext);
-            CryptographicOperations.ZeroMemory(nonce);
-            CryptographicOperations.ZeroMemory(tag);
-            return protectedPayload;
+                var envelope = new byte[Magic.Length + 1 + NonceSize + TagSize + ciphertext.Length];
+                var offset = 0;
+                Magic.CopyTo(envelope, offset);
+                offset += Magic.Length;
+                envelope[offset++] = AesGcmMode;
+                nonce.CopyTo(envelope, offset);
+                offset += NonceSize;
+                tag.CopyTo(envelope, offset);
+                offset += TagSize;
+                ciphertext.CopyTo(envelope, offset);
+                return envelope;
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(key);
+                CryptographicOperations.ZeroMemory(ciphertext);
+                CryptographicOperations.ZeroMemory(nonce);
+                CryptographicOperations.ZeroMemory(tag);
+            }
         }
 
         var result = new byte[Magic.Length + 1 + protectedPayload.Length];
@@ -187,8 +200,7 @@ public sealed class ServerConfigurationStore
         if (File.Exists(_keyPath))
         {
             var existing = File.ReadAllBytes(_keyPath);
-            if (existing.Length != KeySize)
-                throw new CryptographicException("The OpenPOS configuration key has an invalid length.");
+            ValidateKey(existing);
             RestrictFilePermissions(_keyPath);
             return existing;
         }
@@ -204,11 +216,23 @@ public sealed class ServerConfigurationStore
         }
         catch (IOException) when (File.Exists(_keyPath))
         {
-            return File.ReadAllBytes(_keyPath);
+            var existing = File.ReadAllBytes(_keyPath);
+            ValidateKey(existing);
+            RestrictFilePermissions(_keyPath);
+            return existing;
         }
         finally
         {
             CryptographicOperations.ZeroMemory(generated);
+        }
+    }
+
+    private static void ValidateKey(byte[] key)
+    {
+        if (key.Length != KeySize)
+        {
+            CryptographicOperations.ZeroMemory(key);
+            throw new CryptographicException("The OpenPOS configuration key has an invalid length.");
         }
     }
 
