@@ -15,7 +15,7 @@ if (configurationStore.Exists) serverConfiguration = configurationStore.Load();
 else if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENPOS_DATABASE")))
 {
     var environmentUrl = Environment.GetEnvironmentVariable("OPENPOS_URL") ?? "http://127.0.0.1:8765";
-    if (!Uri.TryCreate(environmentUrl, UriKind.Absolute, out var environmentUri) || environmentUri.Scheme != Uri.UriSchemeHttp ||
+    if (!Uri.TryCreate(environmentUrl, UriKind.Absolute, out var environmentUri) || environmentUri is null || environmentUri.Scheme != Uri.UriSchemeHttp ||
         (!environmentUri.IsLoopback && environmentUri.Host != "0.0.0.0"))
         throw new InvalidOperationException("OPENPOS_URL must be a loopback URL or http://0.0.0.0:port.");
     var environmentConnection = Environment.GetEnvironmentVariable("OPENPOS_DATABASE")!;
@@ -32,7 +32,7 @@ if (string.IsNullOrWhiteSpace(serverConfiguration.JwtSigningKey))
     serverConfiguration.JwtSigningKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
     configurationStore.Save(serverConfiguration);
 }
-if (!Uri.TryCreate(serverConfiguration.ListenUrl, UriKind.Absolute, out var listenUri) || listenUri.Scheme != Uri.UriSchemeHttp ||
+if (!Uri.TryCreate(serverConfiguration.ListenUrl, UriKind.Absolute, out var listenUri) || listenUri is null || listenUri.Scheme != Uri.UriSchemeHttp ||
     (!listenUri.IsLoopback && !(listenUri.Host == "0.0.0.0" && serverConfiguration.AllowInsecureLan)))
     throw new InvalidOperationException("LAN binding requires explicit trusted-LAN opt-in in the setup wizard.");
 
