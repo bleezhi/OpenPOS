@@ -4,7 +4,7 @@ An open-source, cross-platform point-of-sale ecosystem for retail environments.
 
 OpenPOS is designed around three independently deployable components:
 
-- **OpenPOS Server** — central API, database access, authentication, synchronization and audit services.
+- **OpenPOS Server** — central API, database access, synchronization and audit services.
 - **OpenPOS Register** — cashier-facing checkout application for scanning items, taking payments and managing cash drawers.
 - **OpenPOS Terminal** — back-office application for products, prices, stock, users, registers, shifts and reports.
 
@@ -19,16 +19,16 @@ The target platforms are Windows and Linux.
 - Auditable transactions, refunds, voids, shift openings/closings and cash movements.
 - No dependency on Tesco, Lidl, Carrefour or any other retailer's proprietary software, assets or branding.
 
-## Planned architecture
+## Architecture
 
-| Component | Planned implementation |
+| Component | Implementation |
 | --- | --- |
-| Server | C# / ASP.NET Core |
+| Server | C# / ASP.NET Core 10 |
 | Desktop applications | Avalonia UI |
 | Central database | PostgreSQL |
-| Local register database | SQLite |
-| API | REST + WebSockets |
-| Hardware integration | Pluggable device adapters (ESC/POS, barcode scanners, cash drawers) |
+| Local register database | SQLite (planned) |
+| API | REST; WebSockets planned |
+| Hardware integration | Pluggable device adapters (planned) |
 
 ## Repository layout
 
@@ -40,17 +40,35 @@ src/
 docs/
 ```
 
-## Database setup
+## Getting started
 
-See [docs/database.md](docs/database.md) for PostgreSQL configuration, migrations, and the initial product/category API.
+See [docs/database.md](docs/database.md) for PostgreSQL preparation, first-run setup, migrations, health checks, and catalog API examples.
 
-## Server configuration security
+OpenPOS Server's first launch includes an interactive terminal wizard. It tests PostgreSQL connectivity, applies migrations, and stores its configuration encrypted at rest. On Windows, configuration is protected using DPAPI for the current user.
 
-See [docs/configuration-security.md](docs/configuration-security.md) for encrypted per-user configuration storage and platform-specific protection.
+See [docs/configuration-security.md](docs/configuration-security.md) for the configuration storage design.
 
-## Development status
+## Current development status
 
-**Early development.** The repository is being initialized. Hardware integrations, payment-provider integrations, fiscalization and production deployment are not yet implemented.
+**Early development — not production-ready.**
+
+Implemented in the server:
+- First-run PostgreSQL setup wizard.
+- Encrypted per-user server configuration.
+- Initial PostgreSQL schema and migration bootstrap.
+- Health and readiness endpoints.
+- Product and category create, read, update, and archive/delete API operations.
+- Localhost-only binding while authentication is not yet available.
+
+Still to implement:
+- Administrator and cashier authentication/authorization.
+- Register provisioning and device pairing.
+- Shifts, sales, sale lines, refunds and payment records.
+- Inventory and stock movements.
+- Audit log, synchronization protocol and offline conflict handling.
+- Payment-terminal integrations, fiscalization and hardware adapters.
+
+Do not expose the current development API to an untrusted network.
 
 ## License
 
