@@ -14,5 +14,6 @@
     <PackageReference Include="Avalonia.Desktop" Version="11.3.0" Condition="'$(TargetFramework)' == 'net10.0'" />
     <PackageReference Include="Avalonia.Android" Version="11.3.0" Condition="'$(TargetFramework)' == 'net10.0-android'" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.0" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" Condition="'$(TargetFramework)' == 'net10.0'" />
   </ItemGroup>
 </Project>
