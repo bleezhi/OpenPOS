@@ -52,6 +52,7 @@ app.MapGet("/api/v1", () => Results.Ok(new
 })).WithName("ApiInfo");
 
 app.MapProductEndpoints();
+app.MapCategoryEndpoints();
 
 app.Run();
 
