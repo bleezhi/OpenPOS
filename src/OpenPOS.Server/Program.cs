@@ -12,10 +12,19 @@ if (configurationStore.Exists)
 }
 else if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENPOS_DATABASE")))
 {
+    var environmentUrl = Environment.GetEnvironmentVariable("OPENPOS_URL") ?? "http://127.0.0.1:8765";
+    if (!Uri.TryCreate(environmentUrl, UriKind.Absolute, out var environmentUri) ||
+        environmentUri.Scheme != Uri.UriSchemeHttp ||
+        !Uri.IsLoopback(environmentUri))
+    {
+        throw new InvalidOperationException(
+            "OPENPOS_URL must be a loopback HTTP URL until authentication and HTTPS are implemented.");
+    }
+
     serverConfiguration = new ServerConfiguration
     {
         DatabaseConnectionString = Environment.GetEnvironmentVariable("OPENPOS_DATABASE")!,
-        ListenUrl = Environment.GetEnvironmentVariable("OPENPOS_URL") ?? "http://127.0.0.1:8765"
+        ListenUrl = environmentUrl
     };
     configurationStore.Save(serverConfiguration);
 }
