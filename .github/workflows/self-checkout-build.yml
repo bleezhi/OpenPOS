@@ -1,0 +1,50 @@
+name: OpenPOS desktop and Android builds
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "src/OpenPOS.Server/**"
+      - "src/OpenPOS.SelfCheckout/**"
+      - ".github/workflows/self-checkout-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish server executable
+        run: dotnet publish src/OpenPOS.Server/OpenPOS.Server.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/server-win-x64
+      - name: Publish self-checkout executable
+        run: dotnet publish src/OpenPOS.SelfCheckout/OpenPOS.SelfCheckout.csproj -f net10.0 -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/selfcheckout-win-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenPOS-Windows-x64
+          path: artifacts/
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install Android workload
+        run: dotnet workload install android
+      - name: Publish self-checkout APK
+        run: dotnet publish src/OpenPOS.SelfCheckout/OpenPOS.SelfCheckout.csproj -f net10.0-android -c Release -p:AndroidPackageFormat=apk -o artifacts/selfcheckout-android
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenPOS-SelfCheckout-Android-APK
+          path: artifacts/selfcheckout-android/*.apk
