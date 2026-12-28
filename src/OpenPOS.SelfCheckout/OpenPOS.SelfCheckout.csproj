@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFrameworks>net10.0;net10.0-android</TargetFrameworks>
+    <RootNamespace>OpenPOS.SelfCheckout</RootNamespace>
+    <AssemblyName>OpenPOS.SelfCheckout</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationId>space.openpos.selfcheckout</ApplicationId>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.0" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.0" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageReference Include="Avalonia.Android" Version="11.3.0" Condition="'$(TargetFramework)' == 'net10.0-android'" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.0" />
+  </ItemGroup>
+</Project>
