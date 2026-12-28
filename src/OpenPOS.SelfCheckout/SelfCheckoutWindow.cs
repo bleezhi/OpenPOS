@@ -14,6 +14,9 @@ public sealed class SelfCheckoutView : UserControl
     private readonly TextBlock _status = new() { Text = "Searching this device and local network…", FontSize = 18, TextWrapping = TextWrapping.Wrap };
     private readonly Button _scan = new() { Content = "FIND OPENPOS SERVER", Height = 58, FontSize = 18 };
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
+    private readonly TextBox _registerId = new() { Watermark = "Register ID from administrator", FontSize = 15 };
+    private readonly TextBox _registrationToken = new() { Watermark = "One-time registration token", FontSize = 15 };
+    private string? _serverBaseUrl;
 
     public SelfCheckoutView()
     {
@@ -22,6 +25,8 @@ public sealed class SelfCheckoutView : UserControl
         var title = new TextBlock { Text = "OPENPOS  /  SELF-CHECKOUT", FontSize = 26, FontWeight = FontWeight.Bold };
         var subtitle = new TextBlock { Text = "SERVER DISCOVERY AND REGISTRATION", FontSize = 13, Foreground = Brush.Parse("#9FB3C8") };
         var manual = new Button { Content = "CONNECT MANUALLY", Height = 48, FontSize = 16 };
+        var pair = new Button { Content = "PAIR THIS DEVICE", Height = 48, FontSize = 16 };
+        pair.Click += async (_, _) => await PairAsync();
         _scan.Click += async (_, _) => await DiscoverAsync();
         manual.Click += async (_, _) => await CheckManualAsync();
         Content = new StackPanel
@@ -29,7 +34,7 @@ public sealed class SelfCheckoutView : UserControl
             Margin = new Thickness(30), Spacing = 18,
             Children = { title, subtitle, new Border { Height = 1, Background = Brush.Parse("#34506A") },
                 _status, _scan, new TextBlock { Text = "Manual registration / server address", FontSize = 15 },
-                _address, manual,
+                _address, manual, _registerId, _registrationToken, pair,
                 new TextBlock { Text = "Accepted: hostname:port, IP:port, or https://domain/optional-name", FontSize = 12, Foreground = Brush.Parse("#9FB3C8"), TextWrapping = TextWrapping.Wrap } }
         };
         AttachedToVisualTree += async (_, _) => await DiscoverAsync();
@@ -70,6 +75,7 @@ public sealed class SelfCheckoutView : UserControl
                 if (await IsOpenPosAsync(candidate))
                 {
                     _address.Text = candidate;
+                    _serverBaseUrl = candidate;
                     _status.Text = "OPENPOS SERVER FOUND: " + candidate + "\nDevice pairing requires a registration token from the store administrator.";
                     return;
                 }
@@ -88,11 +94,30 @@ public sealed class SelfCheckoutView : UserControl
             if (string.IsNullOrWhiteSpace(raw)) { _status.Text = "Enter a server address first."; return; }
             var uri = Normalize(raw);
             _status.Text = "Checking " + uri + " …";
-            _status.Text = await IsOpenPosAsync(uri)
-                ? "OPENPOS SERVER REACHABLE: " + uri + "\nDevice pairing requires a registration token from the administrator."
-                : "Server not found at this address. Check the hostname, port, path and network.";
+            if (await IsOpenPosAsync(uri))
+            {
+                _serverBaseUrl = uri;
+                _status.Text = "OPENPOS SERVER REACHABLE: " + uri + "\nEnter the register ID and one-time token to pair.";
+            }
+            else _status.Text = "Server not found at this address. Check the hostname, port, path and network.";
         }
         catch (Exception ex) { _status.Text = "Invalid address: " + ex.Message; }
+    }
+
+    private async Task PairAsync()
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(_serverBaseUrl)) { _status.Text = "Find or connect to a server first."; return; }
+            if (!Guid.TryParse(_registerId.Text, out var registerId) || string.IsNullOrWhiteSpace(_registrationToken.Text))
+            { _status.Text = "A valid register ID and one-time registration token are required."; return; }
+            _status.Text = "Registering this self-checkout…";
+            using var response = await _http.PostAsJsonAsync(_serverBaseUrl.TrimEnd('/') + "/api/v1/registers/claim", new { registerId, registrationToken = _registrationToken.Text });
+            var body = await response.Content.ReadAsStringAsync();
+            _status.Text = response.IsSuccessStatusCode ? "DEVICE REGISTERED SUCCESSFULLY. " + body : "Registration failed (" + (int)response.StatusCode + "): " + body;
+            if (response.IsSuccessStatusCode) _registrationToken.Text = "";
+        }
+        catch (Exception ex) { _status.Text = "Registration failed: " + ex.Message; }
     }
 
     private async Task<bool> IsOpenPosAsync(string baseUrl)
