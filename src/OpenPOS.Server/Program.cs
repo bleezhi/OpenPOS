@@ -16,12 +16,12 @@ else if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENPOS_
 {
     var environmentUrl = Environment.GetEnvironmentVariable("OPENPOS_URL") ?? "http://127.0.0.1:8765";
     if (!Uri.TryCreate(environmentUrl, UriKind.Absolute, out var environmentUri) || environmentUri.Scheme != Uri.UriSchemeHttp ||
-        (!Uri.IsLoopback(environmentUri) && environmentUri.Host != "0.0.0.0"))
+        (!environmentUri.IsLoopback && environmentUri.Host != "0.0.0.0"))
         throw new InvalidOperationException("OPENPOS_URL must be a loopback URL or http://0.0.0.0:port.");
     var environmentConnection = Environment.GetEnvironmentVariable("OPENPOS_DATABASE")!;
     var setupOptions = new DbContextOptionsBuilder<OpenPosDbContext>().UseNpgsql(environmentConnection).ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning)).Options;
     await using (var setupDb = new OpenPosDbContext(setupOptions)) await setupDb.Database.MigrateAsync();
-    serverConfiguration = new ServerConfiguration { DatabaseConnectionString = environmentConnection, ListenUrl = environmentUrl, AllowInsecureLan = environmentUri.Host == "0.0.0.0" };
+    serverConfiguration = new ServerConfiguration { DatabaseConnectionString = environmentConnection, ListenUrl = environmentUrl, AllowInsecureLan = environmentUri!.Host == "0.0.0.0" };
     configurationStore.Save(serverConfiguration);
 }
 else serverConfiguration = await new ServerSetupWizard(configurationStore).RunAsync();
@@ -33,7 +33,7 @@ if (string.IsNullOrWhiteSpace(serverConfiguration.JwtSigningKey))
     configurationStore.Save(serverConfiguration);
 }
 if (!Uri.TryCreate(serverConfiguration.ListenUrl, UriKind.Absolute, out var listenUri) || listenUri.Scheme != Uri.UriSchemeHttp ||
-    (!Uri.IsLoopback(listenUri) && !(listenUri.Host == "0.0.0.0" && serverConfiguration.AllowInsecureLan)))
+    (!listenUri.IsLoopback && !(listenUri.Host == "0.0.0.0" && serverConfiguration.AllowInsecureLan)))
     throw new InvalidOperationException("LAN binding requires explicit trusted-LAN opt-in in the setup wizard.");
 
 var builder = WebApplication.CreateBuilder(args);
