@@ -9,6 +9,9 @@
     <ApplicationId>space.openpos.selfcheckout</ApplicationId>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
   </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <Compile Remove="Platforms/Android/**/*.cs" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.0" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.0" Condition="'$(TargetFramework)' == 'net10.0'" />
