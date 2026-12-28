@@ -4,23 +4,21 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Layout;
 using Avalonia.Media;
 
 namespace OpenPOS.SelfCheckout;
 
-public sealed class SelfCheckoutWindow : Window
+public sealed class SelfCheckoutView : UserControl
 {
     private readonly TextBox _address = new() { Watermark = "192.168.1.20:8765 OR https://pos.example.com/store1", FontSize = 18 };
     private readonly TextBlock _status = new() { Text = "Searching this device and local network…", FontSize = 18, TextWrapping = TextWrapping.Wrap };
     private readonly Button _scan = new() { Content = "FIND OPENPOS SERVER", Height = 58, FontSize = 18 };
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
 
-    public SelfCheckoutWindow()
+    public SelfCheckoutView()
     {
-        Title = "OpenPOS Self-Checkout";
-        Width = 760; Height = 520; MinWidth = 420; MinHeight = 420;
-        Background = Brush.Parse("#101820"); Foreground = Brushes.White;
+        Background = Brush.Parse("#101820");
+        Foreground = Brushes.White;
         var title = new TextBlock { Text = "OPENPOS  /  SELF-CHECKOUT", FontSize = 26, FontWeight = FontWeight.Bold };
         var subtitle = new TextBlock { Text = "SERVER DISCOVERY AND REGISTRATION", FontSize = 13, Foreground = Brush.Parse("#9FB3C8") };
         var manual = new Button { Content = "CONNECT MANUALLY", Height = 48, FontSize = 16 };
@@ -34,7 +32,7 @@ public sealed class SelfCheckoutWindow : Window
                 _address, manual,
                 new TextBlock { Text = "Accepted: hostname:port, IP:port, or https://domain/optional-name", FontSize = 12, Foreground = Brush.Parse("#9FB3C8"), TextWrapping = TextWrapping.Wrap } }
         };
-        Opened += async (_, _) => await DiscoverAsync();
+        AttachedToVisualTree += async (_, _) => await DiscoverAsync();
     }
 
     private async Task DiscoverAsync()
@@ -59,8 +57,11 @@ public sealed class SelfCheckoutWindow : Window
                 if (count > 256) continue;
                 for (var host = 1; host < count - 1; host++)
                 {
-                    var bytes = BitConverter.GetBytes(IPAddress.HostToNetworkOrder((int)(BitConverter.ToUInt32(network.Reverse().ToArray()) + (uint)host)));
-                    candidates.Add("http://" + new IPAddress(bytes).ToString() + ":8765");
+                    var bytes = network.ToArray();
+                    var value = ((uint)bytes[0] << 24) | ((uint)bytes[1] << 16) | ((uint)bytes[2] << 8) | bytes[3];
+                    value += (uint)host;
+                    var candidate = new IPAddress(new[] { (byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value });
+                    candidates.Add("http://" + candidate + ":8765");
                 }
             }
 
@@ -69,7 +70,7 @@ public sealed class SelfCheckoutWindow : Window
                 if (await IsOpenPosAsync(candidate))
                 {
                     _address.Text = candidate;
-                    _status.Text = "OPENPOS SERVER FOUND: " + candidate + "\nManual registration may still be required by the store administrator.";
+                    _status.Text = "OPENPOS SERVER FOUND: " + candidate + "\nDevice pairing requires a registration token from the store administrator.";
                     return;
                 }
             }
@@ -87,10 +88,9 @@ public sealed class SelfCheckoutWindow : Window
             if (string.IsNullOrWhiteSpace(raw)) { _status.Text = "Enter a server address first."; return; }
             var uri = Normalize(raw);
             _status.Text = "Checking " + uri + " …";
-            if (await IsOpenPosAsync(uri))
-                _status.Text = "OPENPOS SERVER REACHABLE: " + uri + "\nDevice pairing requires a registration token from the administrator.";
-            else
-                _status.Text = "Server not found at this address. Check the hostname, port, path and network.";
+            _status.Text = await IsOpenPosAsync(uri)
+                ? "OPENPOS SERVER REACHABLE: " + uri + "\nDevice pairing requires a registration token from the administrator."
+                : "Server not found at this address. Check the hostname, port, path and network.";
         }
         catch (Exception ex) { _status.Text = "Invalid address: " + ex.Message; }
     }
@@ -99,8 +99,7 @@ public sealed class SelfCheckoutWindow : Window
     {
         try
         {
-            var root = baseUrl.TrimEnd('/');
-            using var response = await _http.GetAsync(root + "/health/ready");
+            using var response = await _http.GetAsync(baseUrl.TrimEnd('/') + "/health/ready");
             if (!response.IsSuccessStatusCode) return false;
             var body = await response.Content.ReadAsStringAsync();
             return body.Contains("ready", StringComparison.OrdinalIgnoreCase) || body.Contains("connected", StringComparison.OrdinalIgnoreCase);
@@ -114,5 +113,15 @@ public sealed class SelfCheckoutWindow : Window
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || (uri.Scheme != "http" && uri.Scheme != "https") || string.IsNullOrWhiteSpace(uri.Host))
             throw new FormatException("Use hostname:port, IP:port, or an HTTP(S) URL.");
         return uri.ToString().TrimEnd('/');
+    }
+}
+
+public sealed class SelfCheckoutWindow : Window
+{
+    public SelfCheckoutWindow()
+    {
+        Title = "OpenPOS Self-Checkout";
+        Width = 760; Height = 520; MinWidth = 420; MinHeight = 420;
+        Content = new SelfCheckoutView();
     }
 }
