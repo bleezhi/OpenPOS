@@ -10,54 +10,37 @@ using OpenPOS.Server.Security;
 
 var configurationStore = new ServerConfigurationStore();
 ServerConfiguration serverConfiguration;
-
-if (configurationStore.Exists)
-{
-    serverConfiguration = configurationStore.Load();
-}
+if (configurationStore.Exists) serverConfiguration = configurationStore.Load();
 else if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENPOS_DATABASE")))
 {
     var environmentUrl = Environment.GetEnvironmentVariable("OPENPOS_URL") ?? "http://127.0.0.1:8765";
-    if (!Uri.TryCreate(environmentUrl, UriKind.Absolute, out var environmentUri) ||
-        environmentUri.Scheme != Uri.UriSchemeHttp || !Uri.IsLoopback(environmentUri))
-        throw new InvalidOperationException("OPENPOS_URL must be a loopback HTTP URL until HTTPS is configured.");
-
+    if (!Uri.TryCreate(environmentUrl, UriKind.Absolute, out var environmentUri) || environmentUri.Scheme != Uri.UriSchemeHttp ||
+        (!Uri.IsLoopback(environmentUri) && environmentUri.Host != "0.0.0.0"))
+        throw new InvalidOperationException("OPENPOS_URL must be a loopback URL or http://0.0.0.0:port.");
     var environmentConnection = Environment.GetEnvironmentVariable("OPENPOS_DATABASE")!;
     var setupOptions = new DbContextOptionsBuilder<OpenPosDbContext>().UseNpgsql(environmentConnection).Options;
-    await using (var setupDb = new OpenPosDbContext(setupOptions))
-        await setupDb.Database.MigrateAsync();
-
-    serverConfiguration = new ServerConfiguration { DatabaseConnectionString = environmentConnection, ListenUrl = environmentUrl };
+    await using (var setupDb = new OpenPosDbContext(setupOptions)) await setupDb.Database.MigrateAsync();
+    serverConfiguration = new ServerConfiguration { DatabaseConnectionString = environmentConnection, ListenUrl = environmentUrl, AllowInsecureLan = environmentUri.Host == "0.0.0.0" };
     configurationStore.Save(serverConfiguration);
 }
-else
-{
-    serverConfiguration = await new ServerSetupWizard(configurationStore).RunAsync();
-}
+else serverConfiguration = await new ServerSetupWizard(configurationStore).RunAsync();
 
-if (string.IsNullOrWhiteSpace(serverConfiguration.DatabaseConnectionString))
-    throw new InvalidOperationException("The saved OpenPOS database connection is empty.");
-
+if (string.IsNullOrWhiteSpace(serverConfiguration.DatabaseConnectionString)) throw new InvalidOperationException("The saved OpenPOS database connection is empty.");
 if (string.IsNullOrWhiteSpace(serverConfiguration.JwtSigningKey))
 {
     serverConfiguration.JwtSigningKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48));
     configurationStore.Save(serverConfiguration);
 }
-
-if (!Uri.TryCreate(serverConfiguration.ListenUrl, UriKind.Absolute, out var listenUri) ||
-    listenUri.Scheme != Uri.UriSchemeHttp || !Uri.IsLoopback(listenUri))
-    throw new InvalidOperationException("OpenPOS Server currently permits loopback HTTP only. Configure HTTPS before LAN exposure.");
+if (!Uri.TryCreate(serverConfiguration.ListenUrl, UriKind.Absolute, out var listenUri) || listenUri.Scheme != Uri.UriSchemeHttp ||
+    (!Uri.IsLoopback(listenUri) && !(listenUri.Host == "0.0.0.0" && serverConfiguration.AllowInsecureLan)))
+    throw new InvalidOperationException("LAN binding requires explicit trusted-LAN opt-in in the setup wizard.");
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls(serverConfiguration.ListenUrl);
 builder.Services.AddProblemDetails();
-builder.Services.AddSingleton<IConfiguration>(builder.Configuration);
 builder.Services.AddSingleton<TokenService>(_ =>
 {
-    var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-    {
-        ["OpenPOS:JwtSigningKey"] = serverConfiguration.JwtSigningKey
-    }).Build();
+    var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["OpenPOS:JwtSigningKey"] = serverConfiguration.JwtSigningKey }).Build();
     return new TokenService(config);
 });
 var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(serverConfiguration.JwtSigningKey));
@@ -65,10 +48,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 {
     options.TokenValidationParameters = new TokenValidationParameters
     {
-        ValidateIssuer = true, ValidIssuer = "OpenPOS",
-        ValidateAudience = true, ValidAudience = "OpenPOS.Client",
-        ValidateIssuerSigningKey = true, IssuerSigningKey = signingKey,
-        ValidateLifetime = true, ClockSkew = TimeSpan.FromSeconds(30)
+        ValidateIssuer = true, ValidIssuer = "OpenPOS", ValidateAudience = true, ValidAudience = "OpenPOS.Client",
+        ValidateIssuerSigningKey = true, IssuerSigningKey = signingKey, ValidateLifetime = true, ClockSkew = TimeSpan.FromSeconds(30)
     };
 });
 builder.Services.AddAuthorization(options => options.AddPolicy("AdminOnly", policy => policy.RequireRole("admin")));
@@ -81,7 +62,6 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
-
 app.MapGet("/health", () => Results.Ok(new { status = "online", service = "OpenPOS.Server", version = "0.2.0" }));
 app.MapGet("/health/ready", async (OpenPosDbContext db, CancellationToken ct) =>
 {
@@ -92,12 +72,10 @@ app.MapGet("/api/v1", () => Results.Ok(new { name = "OpenPOS", apiVersion = "v1"
 app.MapProductEndpoints();
 app.MapCategoryEndpoints();
 app.MapRetailEndpoints();
-
 await app.StartAsync();
 Console.WriteLine();
 Console.WriteLine("OPENPOS SERVER IS RUNNING");
 Console.WriteLine($"Web console: {serverConfiguration.ListenUrl}");
 Console.WriteLine("Press Ctrl+C to stop the server.");
 await app.WaitForShutdownAsync();
-
 public partial class Program { }
