@@ -4,7 +4,7 @@ using Avalonia.Themes.Fluent;
 
 namespace OpenPOS.SelfCheckout;
 
-public sealed class App : Application
+public sealed class App : Avalonia.Application
 {
     public override void Initialize() => Styles.Add(new FluentTheme());
     public override void OnFrameworkInitializationCompleted()
