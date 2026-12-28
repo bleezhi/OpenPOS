@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.IdentityModel.Tokens;
 using OpenPOS.Server.Configuration;
 using OpenPOS.Server.Data;
@@ -18,7 +19,7 @@ else if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENPOS_
         (!Uri.IsLoopback(environmentUri) && environmentUri.Host != "0.0.0.0"))
         throw new InvalidOperationException("OPENPOS_URL must be a loopback URL or http://0.0.0.0:port.");
     var environmentConnection = Environment.GetEnvironmentVariable("OPENPOS_DATABASE")!;
-    var setupOptions = new DbContextOptionsBuilder<OpenPosDbContext>().UseNpgsql(environmentConnection).Options;
+    var setupOptions = new DbContextOptionsBuilder<OpenPosDbContext>().UseNpgsql(environmentConnection).ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning)).Options;
     await using (var setupDb = new OpenPosDbContext(setupOptions)) await setupDb.Database.MigrateAsync();
     serverConfiguration = new ServerConfiguration { DatabaseConnectionString = environmentConnection, ListenUrl = environmentUrl, AllowInsecureLan = environmentUri.Host == "0.0.0.0" };
     configurationStore.Save(serverConfiguration);
@@ -54,7 +55,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddAuthorization(options => options.AddPolicy("AdminOnly", policy => policy.RequireRole("admin")));
 builder.Services.AddDbContext<OpenPosDbContext>(options => options.UseNpgsql(serverConfiguration.DatabaseConnectionString,
-    npgsql => npgsql.MigrationsAssembly(typeof(OpenPosDbContext).Assembly.FullName)));
+    npgsql => npgsql.MigrationsAssembly(typeof(OpenPosDbContext).Assembly.FullName)).ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))));
 
 var app = builder.Build();
 app.UseExceptionHandler();
