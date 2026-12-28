@@ -44,6 +44,10 @@ docs/
 
 See [docs/database.md](docs/database.md) for PostgreSQL configuration, migrations, and the initial product/category API.
 
+## Server configuration security
+
+See [docs/configuration-security.md](docs/configuration-security.md) for encrypted per-user configuration storage and platform-specific protection.
+
 ## Development status
 
 **Early development.** The repository is being initialized. Hardware integrations, payment-provider integrations, fiscalization and production deployment are not yet implemented.
