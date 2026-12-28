@@ -21,9 +21,18 @@ else if (!string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("OPENPOS_
             "OPENPOS_URL must be a loopback HTTP URL until authentication and HTTPS are implemented.");
     }
 
+    var environmentConnection = Environment.GetEnvironmentVariable("OPENPOS_DATABASE")!;
+    var setupOptions = new DbContextOptionsBuilder<OpenPosDbContext>()
+        .UseNpgsql(environmentConnection)
+        .Options;
+    await using (var setupDb = new OpenPosDbContext(setupOptions))
+    {
+        await setupDb.Database.MigrateAsync();
+    }
+
     serverConfiguration = new ServerConfiguration
     {
-        DatabaseConnectionString = Environment.GetEnvironmentVariable("OPENPOS_DATABASE")!,
+        DatabaseConnectionString = environmentConnection,
         ListenUrl = environmentUrl
     };
     configurationStore.Save(serverConfiguration);
