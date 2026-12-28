@@ -1,0 +1,43 @@
+using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
+using OpenPOS.Server.Data;
+using OpenPOS.Server.Models;
+using OpenPOS.Server.Security;
+
+namespace OpenPOS.Server.Endpoints;
+
+public static class RetailEndpoints
+{
+ public static IEndpointRouteBuilder MapRetailEndpoints(this IEndpointRouteBuilder app)
+ {
+  var auth=app.MapGroup("/api/v1/auth");
+  auth.MapPost("/bootstrap",async(BootstrapRequest r,OpenPosDbContext db)=>{if(await db.StaffUsers.AnyAsync())return Results.Conflict(new{error="Administrator already initialized."});if(string.IsNullOrWhiteSpace(r.Username)||r.Password is null||r.Password.Length<12)return Results.BadRequest(new{error="Username and a password of at least 12 characters are required."});var u=new StaffUser{Username=r.Username.Trim(),PasswordHash=TokenService.HashPassword(r.Password),Role="admin"};db.StaffUsers.Add(u);await db.SaveChangesAsync();return Results.Created("/api/v1/auth/bootstrap",new{u.Id,u.Username,u.Role});});
+  auth.MapPost("/login",async(LoginRequest r,OpenPosDbContext db,TokenService tokens)=>{var u=await db.StaffUsers.SingleOrDefaultAsync(x=>x.Username==r.Username&&x.IsActive);if(u is null||!TokenService.VerifyPassword(r.Password??"",u.PasswordHash))return Results.Unauthorized();return Results.Ok(new{accessToken=tokens.Create(u),tokenType="Bearer",expiresIn=28800,user=new{u.Id,u.Username,u.Role}});});
+  var api=app.MapGroup("/api/v1").RequireAuthorization();
+  var admin=api.MapGroup("/admin").RequireAuthorization("AdminOnly");
+  admin.MapPost("/stores",async(StoreRequest r,OpenPosDbContext db)=>{if(string.IsNullOrWhiteSpace(r.Code)||string.IsNullOrWhiteSpace(r.Name))return Results.BadRequest();var s=new Store{Code=r.Code.Trim(),Name=r.Name.Trim(),Address=r.Address};db.Stores.Add(s);await db.SaveChangesAsync();return Results.Created("/api/v1/admin/stores/"+s.Id,s);});
+  admin.MapGet("/stores",async(OpenPosDbContext db)=>Results.Ok(await db.Stores.AsNoTracking().ToListAsync()));
+  admin.MapPost("/users",async(UserRequest r,OpenPosDbContext db)=>{if(string.IsNullOrWhiteSpace(r.Username)||r.Password is null||r.Password.Length<12||r.Role is not("admin" or "manager" or "cashier"))return Results.BadRequest();if(await db.StaffUsers.AnyAsync(x=>x.Username==r.Username.Trim()))return Results.Conflict();var u=new StaffUser{Username=r.Username.Trim(),PasswordHash=TokenService.HashPassword(r.Password),Role=r.Role};db.StaffUsers.Add(u);await db.SaveChangesAsync();return Results.Created("/api/v1/admin/users/"+u.Id,new{u.Id,u.Username,u.Role});});
+  admin.MapPost("/registers",async(RegisterRequest r,OpenPosDbContext db)=>{if(!await db.Stores.AnyAsync(x=>x.Id==r.StoreId))return Results.NotFound();if(string.IsNullOrWhiteSpace(r.Code)||string.IsNullOrWhiteSpace(r.Name))return Results.BadRequest();var secret=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));var d=new RegisterDevice{StoreId=r.StoreId,Code=r.Code.Trim(),Name=r.Name.Trim(),DeviceType=r.DeviceType=="self-checkout"?"self-checkout":"register",RegistrationTokenHash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(secret)))};db.Registers.Add(d);await db.SaveChangesAsync();return Results.Created("/api/v1/admin/registers/"+d.Id,new{d.Id,d.Code,d.Name,d.DeviceType,registrationToken=secret});});
+  admin.MapGet("/registers",async(OpenPosDbContext db)=>Results.Ok(await db.Registers.AsNoTracking().Include(x=>x.Store).ToListAsync()));
+  api.MapPost("/registers/claim",async(ClaimRequest r,OpenPosDbContext db)=>{var hash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(r.RegistrationToken??"")));var d=await db.Registers.SingleOrDefaultAsync(x=>x.Id==r.RegisterId&&x.IsActive&&x.RegistrationTokenHash==hash);if(d is null)return Results.Unauthorized();d.LastSeenAt=DateTimeOffset.UtcNow;await db.SaveChangesAsync();return Results.Ok(new{d.Id,d.StoreId,d.Code,d.DeviceType,status="registered"});});
+  api.MapPost("/shifts/open",async(OpenShiftRequest r,ClaimsPrincipal p,OpenPosDbContext db)=>{var uid=Guid.Parse(p.FindFirstValue(ClaimTypes.NameIdentifier)!);if(r.OpeningFloat<0||!await db.Registers.AnyAsync(x=>x.Id==r.RegisterId&&x.IsActive))return Results.BadRequest();if(await db.Shifts.AnyAsync(x=>x.RegisterId==r.RegisterId&&x.Status=="open"))return Results.Conflict(new{error="Register already has an open shift."});var s=new CashShift{RegisterId=r.RegisterId,CashierId=uid,OpeningFloat=r.OpeningFloat};db.Shifts.Add(s);await db.SaveChangesAsync();return Results.Created("/api/v1/shifts/"+s.Id,s);});
+  api.MapPost("/shifts/{id:guid}/close",async(Guid id,CloseShiftRequest r,ClaimsPrincipal p,OpenPosDbContext db)=>{var s=await db.Shifts.SingleOrDefaultAsync(x=>x.Id==id&&x.Status=="open");if(s is null)return Results.NotFound();var uid=Guid.Parse(p.FindFirstValue(ClaimTypes.NameIdentifier)!);if(s.CashierId!=uid&&!p.IsInRole("admin")&&!p.IsInRole("manager"))return Results.Forbid();if(r.CountedCash<0)return Results.BadRequest();var cash=await db.Sales.Where(x=>x.ShiftId==id&&x.PaymentMethod=="cash").SumAsync(x=>x.AmountTendered-x.ChangeDue);s.ExpectedCash=s.OpeningFloat+cash;s.ClosingCash=r.CountedCash;s.ClosedAt=DateTimeOffset.UtcNow;s.Status="closed";await db.SaveChangesAsync();return Results.Ok(new{s.Id,s.ExpectedCash,s.ClosingCash,variance=s.ClosingCash-s.ExpectedCash});});
+  api.MapPost("/sales",async(SaleRequest r,ClaimsPrincipal p,OpenPosDbContext db)=>{var uid=Guid.Parse(p.FindFirstValue(ClaimTypes.NameIdentifier)!);var shift=await db.Shifts.SingleOrDefaultAsync(x=>x.Id==r.ShiftId&&x.Status=="open"&&(x.CashierId==uid||p.IsInRole("admin")||p.IsInRole("manager")));if(shift is null)return Results.Conflict(new{error="Open cashier shift required."});if(r.Lines is null||r.Lines.Count==0||r.Lines.Count>200||r.PaymentMethod is not("cash" or "card" or "other"))return Results.BadRequest();var ids=r.Lines.Select(x=>x.ProductId).Distinct().ToArray();var products=await db.Products.Where(x=>ids.Contains(x.Id)&&x.IsActive).ToDictionaryAsync(x=>x.Id);if(products.Count!=ids.Length||r.Lines.Any(x=>x.Quantity<=0||x.Quantity>10000))return Results.BadRequest(new{error="Invalid product or quantity."});var s=new Sale{ShiftId=shift.Id,ReceiptNumber="OP-"+Guid.NewGuid().ToString("N"),PaymentMethod=r.PaymentMethod,AmountTendered=r.AmountTendered};foreach(var line in r.Lines){var product=products[line.ProductId];var net=decimal.Round(product.UnitPrice*line.Quantity,2,MidpointRounding.AwayFromZero);var tax=decimal.Round(net*product.TaxRate/100m,2,MidpointRounding.AwayFromZero);s.Lines.Add(new SaleLine{ProductId=product.Id,ProductName=product.Name,Sku=product.Sku,Quantity=line.Quantity,UnitPrice=product.UnitPrice,TaxRate=product.TaxRate,LineTotal=net+tax});s.Subtotal+=net;s.TaxTotal+=tax;}s.Total=s.Subtotal+s.TaxTotal;if(r.PaymentMethod=="cash"&&r.AmountTendered<s.Total)return Results.BadRequest(new{error="Insufficient cash tendered."});if(r.PaymentMethod!="cash"&&r.AmountTendered!=s.Total)return Results.BadRequest(new{error="Non-cash tender must equal total; payment-terminal integration is not included."});s.ChangeDue=r.PaymentMethod=="cash"?r.AmountTendered-s.Total:0;db.Sales.Add(s);await db.SaveChangesAsync();return Results.Created("/api/v1/sales/"+s.Id,new{s.Id,s.ReceiptNumber,s.Subtotal,s.TaxTotal,s.Total,s.PaymentMethod,s.AmountTendered,s.ChangeDue,s.CreatedAt});});
+  api.MapGet("/shifts/{id:guid}/sales",async(Guid id,OpenPosDbContext db)=>Results.Ok(await db.Sales.AsNoTracking().Include(x=>x.Lines).Where(x=>x.ShiftId==id).ToListAsync()));
+  api.MapGet("/discovery",()=>Results.Ok(new{service="OpenPOS",apiVersion="v1",healthPath="/health/ready",registrationPath="/api/v1/registers/claim"}));
+  return app;
+ }
+}
+public sealed record BootstrapRequest(string Username,string Password);
+public sealed record LoginRequest(string Username,string? Password);
+public sealed record StoreRequest(string Code,string Name,string? Address);
+public sealed record UserRequest(string Username,string Password,string Role);
+public sealed record RegisterRequest(Guid StoreId,string Code,string Name,string DeviceType);
+public sealed record ClaimRequest(Guid RegisterId,string? RegistrationToken);
+public sealed record OpenShiftRequest(Guid RegisterId,decimal OpeningFloat);
+public sealed record CloseShiftRequest(decimal CountedCash);
+public sealed record SaleLineRequest(Guid ProductId,decimal Quantity);
+public sealed record SaleRequest(Guid ShiftId,List<SaleLineRequest> Lines,string PaymentMethod,decimal AmountTendered);
