@@ -14,7 +14,7 @@ public sealed class SelfCheckoutView : UserControl
     private readonly TextBox _address = new() { Watermark = "192.168.1.20:8765 OR https://pos.example.com/store1", FontSize = 18 };
     private readonly TextBox _port = new() { Text = "8765", FontSize = 16 };
     private readonly TextBlock _status = new() { Text = "Searching this device and local network…", FontSize = 18, TextWrapping = TextWrapping.Wrap };
-    private readonly Button _scan = new() { Content = "FIND OPENPOS SERVER", Height = 58, FontSize = 18 };
+    private readonly Avalonia.Controls.Button _scan = new() { Content = "FIND OPENPOS SERVER", Height = 58, FontSize = 18 };
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
     private readonly TextBox _registerId = new() { Watermark = "Register ID from administrator", FontSize = 15 };
     private readonly TextBox _registrationToken = new() { Watermark = "One-time registration token", FontSize = 15 };
@@ -26,8 +26,8 @@ public sealed class SelfCheckoutView : UserControl
         Foreground = Brushes.White;
         var title = new TextBlock { Text = "OPENPOS  /  SELF-CHECKOUT", FontSize = 26, FontWeight = FontWeight.Bold };
         var subtitle = new TextBlock { Text = "SERVER DISCOVERY AND REGISTRATION", FontSize = 13, Foreground = Brush.Parse("#9FB3C8") };
-        var manual = new Button { Content = "CONNECT MANUALLY", Height = 48, FontSize = 16 };
-        var pair = new Button { Content = "PAIR THIS DEVICE", Height = 48, FontSize = 16 };
+        var manual = new Avalonia.Controls.Button { Content = "CONNECT MANUALLY", Height = 48, FontSize = 16 };
+        var pair = new Avalonia.Controls.Button { Content = "PAIR THIS DEVICE", Height = 48, FontSize = 16 };
         pair.Click += async (_, _) => await PairAsync();
         _scan.Click += async (_, _) => await DiscoverAsync();
         manual.Click += async (_, _) => await CheckManualAsync();
