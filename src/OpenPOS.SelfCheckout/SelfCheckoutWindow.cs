@@ -71,15 +71,14 @@ public sealed class SelfCheckoutView : UserControl
                 }
             }
 
-            foreach (var candidate in candidates)
+            var results = await Task.WhenAll(candidates.Select(async candidate => (Candidate: candidate, Found: await IsOpenPosAsync(candidate))));
+            var match = results.FirstOrDefault(x => x.Found).Candidate;
+            if (match is not null)
             {
-                if (await IsOpenPosAsync(candidate))
-                {
-                    _address.Text = candidate;
-                    _serverBaseUrl = candidate;
-                    _status.Text = "OPENPOS SERVER FOUND: " + candidate + "\nDevice pairing requires a registration token from the store administrator.";
-                    return;
-                }
+                _address.Text = match;
+                _serverBaseUrl = match;
+                _status.Text = "OPENPOS SERVER FOUND: " + match + "\nEnter the register ID and one-time token to pair.";
+                return;
             }
             _status.Text = "No OpenPOS server was found on localhost or the local network. Manual registration is required. Enter domain/IP:port or https://domain/optional-name.";
         }
