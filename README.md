@@ -2,74 +2,59 @@
 
 An open-source, cross-platform point-of-sale ecosystem for retail environments.
 
-OpenPOS is designed around three independently deployable components:
+## Components
 
-- **OpenPOS Server** — central API, database access, synchronization and audit services.
-- **OpenPOS Register** — cashier-facing checkout application for scanning items, taking payments and managing cash drawers.
-- **OpenPOS Terminal** — back-office application for products, prices, stock, users, registers, shifts and reports.
+- **OpenPOS Server** — ASP.NET Core API and PostgreSQL database.
+- **OpenPOS Register** — cashier workstation.
+- **OpenPOS Terminal** — back-office administration workstation.
+- **OpenPOS Self-Checkout** — Windows and Android tablet app with local server discovery and manual server address entry.
 
-The target platforms are Windows and Linux.
+The visual direction takes inspiration from the speed and practicality of classic supermarket tills, without copying proprietary retailer software or branding.
 
-## Design goals
+## Current server capabilities
 
-- A fast, keyboard-first checkout workflow inspired by the practical ergonomics of classic supermarket tills.
-- Distinct Register and Terminal applications with a consistent visual language.
-- Resilient register operation during temporary network outages, with safe transaction synchronization.
-- Support for barcode scanners, receipt printers and cash drawers, including both automatic drawer triggering and manual cash-drawer workflows.
-- Auditable transactions, refunds, voids, shift openings/closings and cash movements.
-- No dependency on Tesco, Lidl, Carrefour or any other retailer's proprietary software, assets or branding.
+- Encrypted first-run PostgreSQL configuration and automatic migrations.
+- JWT bearer authentication, PBKDF2 password hashing and initial administrator bootstrap.
+- Store, staff user and register provisioning APIs.
+- Register pairing-token issuance and claim endpoint.
+- Cash shift opening and closing with expected-cash variance.
+- Sales with product snapshots, quantities, tax calculation, cash tender and change calculation.
+- Product and category CRUD endpoints.
+
+## Self-checkout discovery
+
+The self-checkout client checks localhost and nearby IPv4 subnets for an OpenPOS server on TCP/HTTP port 8765. It also accepts a manual address such as 192.168.1.20:8765, pos.example.net:8765, or https://pos.example.net/store-a.
+
+If discovery fails, it displays that manual registration is required. Discovery only confirms server reachability; device pairing still requires a registration token created by an administrator.
+
+## First launch
+
+Run OpenPOS Server interactively. The setup wizard connects to an existing PostgreSQL installation, applies migrations and stores settings encrypted at rest. It can bind to localhost or, with explicit opt-in, a trusted LAN.
+
+**LAN mode currently uses HTTP.** It is intended only for an isolated, trusted development/store network. Do not expose it to the public internet or send credentials over an untrusted network. HTTPS, certificate provisioning and hardened device pairing are required before production deployment.
+
+After first launch, create the initial administrator through POST /api/v1/auth/bootstrap, then sign in through POST /api/v1/auth/login.
+
+See docs/database.md for database setup and API details.
+
+## Build artifacts
+
+GitHub Actions workflow OpenPOS desktop and Android builds publishes a Windows x64 self-checkout executable, Windows x64 server executable and Android self-checkout APK. Artifacts are attached to the workflow run, not yet published as a signed public release.
 
 ## Architecture
 
-| Component | Implementation |
-| --- | --- |
-| Server | C# / ASP.NET Core 10 |
-| Desktop applications | Avalonia UI |
-| Central database | PostgreSQL |
-| Local register database | SQLite (planned) |
-| API | REST; WebSockets planned |
-| Hardware integration | Pluggable device adapters (planned) |
+| Layer | Technology |
+|---|---|
+| Server | .NET 10 / ASP.NET Core |
+| Desktop and tablet UI | Avalonia UI |
+| Database | PostgreSQL |
+| Authentication | JWT bearer + PBKDF2 |
+| License | MIT |
 
-## Repository layout
+## Not production-ready yet
 
-```
-src/
-  OpenPOS.Server/
-  OpenPOS.Register/
-  OpenPOS.Terminal/
-docs/
-```
-
-## Getting started
-
-See [docs/database.md](docs/database.md) for PostgreSQL preparation, first-run setup, migrations, health checks, and catalog API examples.
-
-OpenPOS Server's first launch includes an interactive terminal wizard. It tests PostgreSQL connectivity, applies migrations, and stores its configuration encrypted at rest. On Windows, configuration is protected using DPAPI for the current user.
-
-See [docs/configuration-security.md](docs/configuration-security.md) for the configuration storage design.
-
-## Current development status
-
-**Early development — not production-ready.**
-
-Implemented in the server:
-- First-run PostgreSQL setup wizard.
-- Encrypted per-user server configuration.
-- Initial PostgreSQL schema and migration bootstrap.
-- Health and readiness endpoints.
-- Product and category create, read, update, and archive/delete API operations.
-- Localhost-only binding while authentication is not yet available.
-
-Still to implement:
-- Administrator and cashier authentication/authorization.
-- Register provisioning and device pairing.
-- Shifts, sales, sale lines, refunds and payment records.
-- Inventory and stock movements.
-- Audit log, synchronization protocol and offline conflict handling.
-- Payment-terminal integrations, fiscalization and hardware adapters.
-
-Do not expose the current development API to an untrusted network.
+The current revision is an early functional backend foundation, not a complete certified retail system. Card-terminal integration, fiscalization, refunds/voids, stock movements, audit trail, offline register synchronization, robust device identity/rotation, HTTPS, and end-to-end tests remain outstanding. Do not use it to process real customer payments.
 
 ## License
 
-OpenPOS is licensed under the MIT License. See [LICENSE](LICENSE).
+MIT. See LICENSE.
