@@ -36,7 +36,7 @@ Prices and tax are copied from the server's product catalog at sale time. Amount
 
 The tablet/desktop self-checkout client probes localhost and nearby IPv4 addresses on port 8765, then checks `/health/ready`. Manual server URLs may include a host and port or a reverse-proxy path, e.g. `https://pos.example.net/store-a`.
 
-Discovery confirms reachability only. Device pairing needs the register ID and one-time token supplied by an administrator. The self-checkout client has a pairing form in progress; the server claim endpoint is available.
+Discovery confirms reachability only. Device pairing needs the register ID and one-time token supplied by an administrator. The self-checkout client accepts the register ID and one-time token and posts them to the claim endpoint. The token is invalidated after successful pairing.
 
 ## Security and production boundary
 
