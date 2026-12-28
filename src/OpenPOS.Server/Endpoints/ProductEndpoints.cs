@@ -35,7 +35,11 @@ public static class ProductEndpoints
             var products = await query
                 .OrderBy(x => x.Name)
                 .Take(take)
-                .Select(x => ToResponse(x))
+                .Select(x => new ProductResponse(
+                    x.Id, x.Sku, x.Name, x.Description, x.Barcode,
+                    x.UnitPrice, x.TaxRate, x.IsActive, x.CategoryId,
+                    x.Category == null ? null : x.Category.Name,
+                    x.CreatedAt, x.UpdatedAt))
                 .ToListAsync(cancellationToken);
 
             return Results.Ok(products);
@@ -44,9 +48,12 @@ public static class ProductEndpoints
         group.MapGet("/{id:guid}", async (Guid id, OpenPosDbContext db, CancellationToken cancellationToken) =>
         {
             var product = await db.Products.AsNoTracking()
-                .Include(x => x.Category)
                 .Where(x => x.Id == id)
-                .Select(x => ToResponse(x))
+                .Select(x => new ProductResponse(
+                    x.Id, x.Sku, x.Name, x.Description, x.Barcode,
+                    x.UnitPrice, x.TaxRate, x.IsActive, x.CategoryId,
+                    x.Category == null ? null : x.Category.Name,
+                    x.CreatedAt, x.UpdatedAt))
                 .SingleOrDefaultAsync(cancellationToken);
 
             return product is null ? Results.NotFound() : Results.Ok(product);
@@ -148,8 +155,7 @@ public static class ProductEndpoints
             if (product is null)
                 return Results.NotFound();
 
-            // Products are archived rather than physically deleted so historical
-            // sales can continue to reference them.
+            // Archive instead of deleting so historical sales can retain references.
             product.IsActive = false;
             product.UpdatedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(cancellationToken);
