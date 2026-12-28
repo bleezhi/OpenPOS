@@ -35,11 +35,7 @@ public static class ProductEndpoints
             var products = await query
                 .OrderBy(x => x.Name)
                 .Take(take)
-                .Select(x => new ProductResponse(
-                    x.Id, x.Sku, x.Name, x.Description, x.Barcode,
-                    x.UnitPrice, x.TaxRate, x.IsActive, x.CategoryId,
-                    x.Category == null ? null : x.Category.Name,
-                    x.CreatedAt, x.UpdatedAt))
+                .Select(x => ToResponse(x))
                 .ToListAsync(cancellationToken);
 
             return Results.Ok(products);
@@ -50,11 +46,7 @@ public static class ProductEndpoints
             var product = await db.Products.AsNoTracking()
                 .Include(x => x.Category)
                 .Where(x => x.Id == id)
-                .Select(x => new ProductResponse(
-                    x.Id, x.Sku, x.Name, x.Description, x.Barcode,
-                    x.UnitPrice, x.TaxRate, x.IsActive, x.CategoryId,
-                    x.Category == null ? null : x.Category.Name,
-                    x.CreatedAt, x.UpdatedAt))
+                .Select(x => ToResponse(x))
                 .SingleOrDefaultAsync(cancellationToken);
 
             return product is null ? Results.NotFound() : Results.Ok(product);
@@ -67,7 +59,7 @@ public static class ProductEndpoints
                 return Results.ValidationProblem(validation);
 
             var sku = request.Sku.Trim();
-            var barcode = string.IsNullOrWhiteSpace(request.Barcode) ? null : request.Barcode.Trim();
+            var barcode = NormalizeOptional(request.Barcode);
 
             if (await db.Products.AnyAsync(x => x.Sku == sku, cancellationToken))
                 return Results.Conflict(new { error = "A product with this SKU already exists." });
@@ -87,7 +79,7 @@ public static class ProductEndpoints
             {
                 Sku = sku,
                 Name = request.Name.Trim(),
-                Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
+                Description = NormalizeOptional(request.Description),
                 Barcode = barcode,
                 UnitPrice = request.UnitPrice,
                 TaxRate = request.TaxRate,
@@ -99,14 +91,81 @@ public static class ProductEndpoints
             db.Products.Add(product);
             await db.SaveChangesAsync(cancellationToken);
 
-            return Results.Created($"/api/v1/products/{product.Id}", new ProductResponse(
-                product.Id, product.Sku, product.Name, product.Description, product.Barcode,
-                product.UnitPrice, product.TaxRate, product.IsActive, product.CategoryId,
-                null, product.CreatedAt, product.UpdatedAt));
+            return Results.Created($"/api/v1/products/{product.Id}", ToResponse(product));
         }).WithName("CreateProduct");
+
+        group.MapPut("/{id:guid}", async (
+            Guid id,
+            CreateProductRequest request,
+            OpenPosDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            var validation = Validate(request);
+            if (validation is not null)
+                return Results.ValidationProblem(validation);
+
+            var product = await db.Products.Include(x => x.Category)
+                .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+            if (product is null)
+                return Results.NotFound();
+
+            var sku = request.Sku.Trim();
+            var barcode = NormalizeOptional(request.Barcode);
+
+            if (await db.Products.AnyAsync(x => x.Id != id && x.Sku == sku, cancellationToken))
+                return Results.Conflict(new { error = "A product with this SKU already exists." });
+
+            if (barcode is not null &&
+                await db.Products.AnyAsync(x => x.Id != id && x.Barcode == barcode, cancellationToken))
+                return Results.Conflict(new { error = "A product with this barcode already exists." });
+
+            if (request.CategoryId is not null &&
+                !await db.Categories.AnyAsync(x => x.Id == request.CategoryId, cancellationToken))
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["categoryId"] = ["The selected category does not exist."]
+                });
+
+            product.Sku = sku;
+            product.Name = request.Name.Trim();
+            product.Description = NormalizeOptional(request.Description);
+            product.Barcode = barcode;
+            product.UnitPrice = request.UnitPrice;
+            product.TaxRate = request.TaxRate;
+            product.CategoryId = request.CategoryId;
+            product.UpdatedAt = DateTimeOffset.UtcNow;
+
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.Ok(ToResponse(product));
+        }).WithName("UpdateProduct");
+
+        group.MapDelete("/{id:guid}", async (
+            Guid id,
+            OpenPosDbContext db,
+            CancellationToken cancellationToken) =>
+        {
+            var product = await db.Products.SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+            if (product is null)
+                return Results.NotFound();
+
+            // Products are archived rather than physically deleted so historical
+            // sales can continue to reference them.
+            product.IsActive = false;
+            product.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(cancellationToken);
+            return Results.NoContent();
+        }).WithName("ArchiveProduct");
 
         return endpoints;
     }
+
+    private static ProductResponse ToResponse(Product product) => new(
+        product.Id, product.Sku, product.Name, product.Description, product.Barcode,
+        product.UnitPrice, product.TaxRate, product.IsActive, product.CategoryId,
+        product.Category?.Name, product.CreatedAt, product.UpdatedAt);
+
+    private static string? NormalizeOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     private static Dictionary<string, string[]>? Validate(CreateProductRequest request)
     {
