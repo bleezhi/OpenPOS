@@ -1,5 +1,6 @@
 using Npgsql;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using OpenPOS.Server.Data;
 
 namespace OpenPOS.Server.Configuration;
@@ -42,7 +43,7 @@ public sealed class ServerSetupWizard
         }
 
         Console.WriteLine("Applying database migrations...");
-        var options = new DbContextOptionsBuilder<OpenPosDbContext>().UseNpgsql(connectionBuilder.ConnectionString).Options;
+        var options = new DbContextOptionsBuilder<OpenPosDbContext>().UseNpgsql(connectionBuilder.ConnectionString).ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning)).Options;
         await using (var db = new OpenPosDbContext(options)) await db.Database.MigrateAsync(cancellationToken);
         Console.WriteLine("Database schema is up to date.");
 
