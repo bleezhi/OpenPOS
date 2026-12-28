@@ -55,7 +55,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
 });
 builder.Services.AddAuthorization(options => options.AddPolicy("AdminOnly", policy => policy.RequireRole("admin")));
 builder.Services.AddDbContext<OpenPosDbContext>(options => options.UseNpgsql(serverConfiguration.DatabaseConnectionString,
-    npgsql => npgsql.MigrationsAssembly(typeof(OpenPosDbContext).Assembly.FullName)).ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))));
+    npgsql => npgsql.MigrationsAssembly(typeof(OpenPosDbContext).Assembly.FullName)).ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning)));
 
 var app = builder.Build();
 app.UseExceptionHandler();
