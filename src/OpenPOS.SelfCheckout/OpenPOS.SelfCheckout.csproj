@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
+    <OutputType Condition="'$(TargetFramework)' == 'net10.0'">WinExe</OutputType>
+    <OutputType Condition="'$(TargetFramework)' == 'net10.0-android'">Exe</OutputType>
     <TargetFrameworks>net10.0;net10.0-android</TargetFrameworks>
     <RootNamespace>OpenPOS.SelfCheckout</RootNamespace>
     <AssemblyName>OpenPOS.SelfCheckout</AssemblyName>
@@ -9,6 +10,9 @@
     <ApplicationId>space.openpos.selfcheckout</ApplicationId>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
   </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-android'">
+    <Compile Remove="Program.cs" />
+  </ItemGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <Compile Remove="Platforms/Android/**/*.cs" />
   </ItemGroup>
