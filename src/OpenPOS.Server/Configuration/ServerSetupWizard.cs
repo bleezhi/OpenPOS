@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Npgsql;
 using Microsoft.EntityFrameworkCore;
 using OpenPOS.Server.Data;
@@ -13,6 +12,10 @@ public sealed class ServerSetupWizard
 
     public async Task<ServerConfiguration> RunAsync(CancellationToken cancellationToken = default)
     {
+        if (Console.IsInputRedirected || Console.IsOutputRedirected)
+            throw new InvalidOperationException(
+                "OpenPOS Server needs an interactive terminal for first-run setup. Run it from a terminal, or provide OPENPOS_DATABASE.");
+
         Console.Clear();
         Console.ForegroundColor = ConsoleColor.Cyan;
         Console.WriteLine("  ____                  ____   ____  _____");
@@ -25,8 +28,8 @@ public sealed class ServerSetupWizard
         Console.ResetColor();
         Console.WriteLine();
         Console.WriteLine("OPENPOS SERVER — FIRST-RUN CONFIGURATION");
-        Console.WriteLine("This wizard connects to an existing PostgreSQL server.");
-        Console.WriteLine("It does not install PostgreSQL or create operating-system accounts.");
+        Console.WriteLine("Connect to an existing PostgreSQL database.");
+        Console.WriteLine("PostgreSQL must already be installed and the database/role created.");
         Console.WriteLine();
 
         var host = Prompt("PostgreSQL host", "localhost");
@@ -77,13 +80,10 @@ public sealed class ServerSetupWizard
 
         Console.WriteLine();
         Console.WriteLine("NETWORK");
-        Console.WriteLine("Use 127.0.0.1 for this PC only. Use 0.0.0.0 only on a trusted LAN.");
-        var bindAddress = Prompt("Bind address", "127.0.0.1");
-        if (!System.Net.IPAddress.TryParse(bindAddress, out var address))
-            throw new InvalidOperationException("The bind address must be a valid IP address.");
-
+        Console.WriteLine("The server will initially listen on this PC only.");
+        Console.WriteLine("LAN access will be enabled after server authentication is implemented.");
         var portNumber = PromptInt("OpenPOS web port", 8765, 1, 65535);
-        var listenUrl = $"http://{address}:{portNumber}";
+        var listenUrl = $"http://127.0.0.1:{portNumber}";
 
         var configuration = new ServerConfiguration
         {
@@ -98,7 +98,7 @@ public sealed class ServerSetupWizard
         Console.ForegroundColor = ConsoleColor.Green;
         Console.WriteLine("SETUP COMPLETE");
         Console.ResetColor();
-        Console.WriteLine($"Configuration saved securely.");
+        Console.WriteLine("Configuration saved using the operating system's protection facilities.");
         Console.WriteLine($"Web console: {listenUrl}");
         Console.WriteLine("Starting OpenPOS Server...");
         return configuration;
@@ -125,9 +125,6 @@ public sealed class ServerSetupWizard
     private static string PromptSecret(string label)
     {
         Console.Write($"{label}: ");
-        if (Console.IsInputRedirected)
-            return Console.ReadLine() ?? string.Empty;
-
         var value = new System.Text.StringBuilder();
         while (true)
         {
